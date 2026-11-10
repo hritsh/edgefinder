@@ -1,0 +1,26 @@
+# All thresholds live here so experiments can tweak them without code changes.
+
+polymarket:
+  gamma_base: https://gamma-api.polymarket.com
+  data_base: https://data-api.polymarket.com/v2
+  page_size: 100          # keyset endpoint max
+  request_sleep_s: 0.25   # polite delay between pages
+  max_retries: 5
+  timeout_s: 30
+
+kalshi:
+  enabled: false          # flip on once the public API is verified
+  base: https://api.elections.kalshi.com/trade-api/v2
+
+live:
+  snapshot_dir: data/live/snapshots
+  outcomes_path: data/live/outcomes.parquet
+  filters:
+    min_volume_usd: 10000       # lifetime volume
+    min_liquidity_usd: 1000
+    min_lifetime_days: 7        # drops short-lived auto-generated markets (crypto up/down etc.)
+    max_days_to_close: 120      # we only care about markets that can resolve during the project
+  # A closed market counts as resolved when one side pays at least this much.
+  resolved_payout_threshold: 0.99
+
+horizons_hours: [168, 72, 24]

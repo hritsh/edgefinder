@@ -1,0 +1,16 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.env
+.pytest_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+.DS_Store
+
+# Large / regenerable data. data/live/ is committed on purpose (it's our live test set).
+data/raw/
+data/cache/
+
+# Local planning notes, not committed
+CLAUDE.md

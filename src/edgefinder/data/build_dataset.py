@@ -1,9 +1,11 @@
 """Build the point-in-time modeling table from the raw historical pull.
 
-One row per (market, horizon): prediction time T = scheduled end_date - horizon. A row exists only
-if the market was still open at T (closed_time > T), had started, and had at least one fully
-observed price point by T. Early-resolving markets therefore drop out at long horizons, exactly as
-they would for a live user.
+One row per (market, horizon). The nominal prediction time is scheduled end_date - horizon; T is
+then moved back to when the latest price bucket before it closed, so the price at T is fresh
+rather than up to 12 hours stale. A row exists only if the market was still open at T
+(closed_time > T), had started, and had at least one fully observed price point by T.
+Early-resolving markets therefore drop out at long horizons, exactly as they would for a live
+user.
 
     python -m edgefinder.data.build_dataset   # -> data/processed/dataset.parquet
 """
@@ -19,7 +21,7 @@ import pandas as pd
 
 from edgefinder.config import load_config, repo_path
 from edgefinder.features.market_info import category_from_tags
-from edgefinder.features.price_path import price_features
+from edgefinder.features.price_path import last_close_time, price_features
 
 log = logging.getLogger(__name__)
 
@@ -53,12 +55,14 @@ def rows_for_market(
 ) -> list[dict[str, Any]]:
     rows = []
     for h in horizons_h:
-        t = m.end_date - pd.Timedelta(hours=h)
+        nominal = int((m.end_date - pd.Timedelta(hours=h)).timestamp())
+        t_s = last_close_time(series, nominal)
+        if t_s is None:
+            continue
+        t = pd.Timestamp(t_s, unit="s", tz="UTC")
         if not (m.start_date < t < m.closed_time):
             continue
-        feats = price_features(series, int(t.timestamp()))
-        if feats is None:
-            continue
+        feats = price_features(series, t_s)
         duration_days = (m.end_date - m.start_date).total_seconds() / 86400
         rows.append({
             "market_id": m.market_id,
@@ -70,7 +74,7 @@ def rows_for_market(
             "end_date": m.end_date,
             "closed_time": m.closed_time,
             **feats,
-            "hours_to_close": float(h),
+            "hours_to_close": (m.end_date - t).total_seconds() / 3600,
             "market_age_days": (t - m.start_date).total_seconds() / 86400,
             "log_duration_days": float(np.log1p(duration_days)),
             "n_siblings": sibling_count(starts, m.event_id, t),

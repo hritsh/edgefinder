@@ -47,7 +47,7 @@ def snapshot_features(
     rows = []
     for m in snap.itertuples(index=False):
         t = m.snapshot_ts
-        feats = price_features(series[m.token_id_yes], int(t.timestamp()))
+        feats = price_features(series[m.token_id_yes], int(t.timestamp()), m.price_yes)
         if feats is None:
             continue
         hours = (m.end_date - t).total_seconds() / 3600
@@ -93,12 +93,13 @@ def main() -> None:
         hours = (snap["end_date"] - snap["snapshot_ts"]).dt.total_seconds() / 3600
         return snap[(hours >= lo) & (hours <= hi)]
 
-    snaps = {f.name: in_range(pd.read_parquet(f)) for f in todo}
-    all_snap = pd.concat(snaps.values(), ignore_index=True)
-    tokens = sorted(all_snap["token_id_yes"].unique())
+    full = {f.name: pd.read_parquet(f) for f in todo}
+    # Sibling counts come from every snapshotted market, not just the ones we predict.
+    starts = event_start_dates(pd.concat(full.values()).drop_duplicates("market_id"))
+    snaps = {name: in_range(snap) for name, snap in full.items()}
+    tokens = sorted(pd.concat(snaps.values())["token_id_yes"].unique())
     log.info("fetching price history for %d tokens", len(tokens))
     series = fetch_series(cfg, tokens)
-    starts = event_start_dates(all_snap.drop_duplicates("market_id"))
     model = train.load()
 
     for name, snap in snaps.items():

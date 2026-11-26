@@ -44,6 +44,14 @@ def test_features_invariant_to_future_data():
     assert f1 == f2
 
 
+def test_current_price_overrides_stale_bucket():
+    s = _series([0.4, 0.5, 0.6])
+    t = T0 + 3 * H3
+    assert price_features(s, t)["price"] == 0.6
+    live = price_features(s, t, current_price=0.9)
+    assert live["price"] == 0.9 and np.isclose(live["chg_1d"], 0.5)
+
+
 def test_rows_require_market_open_at_t():
     end = pd.Timestamp(T0 + 100 * H3, unit="s", tz="UTC")
     m = pd.Series({
@@ -55,6 +63,9 @@ def test_rows_require_market_open_at_t():
     })
     rows = rows_for_market(m, _series([0.5] * 100, settle=1.0), [168, 72, 24], {})
     assert [r["horizon_h"] for r in rows] == [168, 72]  # 24h before end is after the close
+    for r in rows:  # T snaps back to a bucket close, so the price is never stale
+        assert (r["pred_time"].value // 10**9 - T0) % H3 == 0
+        assert r["hours_to_close"] >= r["horizon_h"]
 
 
 def test_splits_never_share_events():

@@ -1,0 +1,18 @@
+{
+  "features": [
+    "price",
+    "logit_price",
+    "hours_to_close",
+    "chg_1d",
+    "chg_3d",
+    "chg_7d",
+    "vol_7d",
+    "min_7d",
+    "max_7d",
+    "range_7d",
+    "frac_extreme",
+    "frac_moved_7d"
+  ],
+  "residual": true,
+  "train_cutoff": "2026-09-26T00:00:00Z"
+}

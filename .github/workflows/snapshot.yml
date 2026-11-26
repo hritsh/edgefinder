@@ -37,6 +37,12 @@ jobs:
       - name: Record resolved outcomes
         run: python -m edgefinder.live.resolve
 
+      # Freezes model predictions for any snapshot that doesn't have them yet. A failure here
+      # must not stop the snapshot data from being committed.
+      - name: Predict live markets
+        continue-on-error: true
+        run: python -m edgefinder.live.predict
+
       - name: Commit data
         run: |
           git config user.name "github-actions[bot]"

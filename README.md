@@ -6,6 +6,42 @@ Edge Finder estimates the real probability that a binary prediction market (Poly
 Kalshi) resolves YES at fixed horizons before close (7d / 3d / 24h). It compares that estimate to the
 market price (the "edge") and ranks open markets by how mispriced they look.
 
+## Current results (validation and live, as of 2026-11-26)
+
+Test set 1 (events closing on or after 2026-09-26) has **not** been evaluated yet. It's held back
+for the final report.
+
+**Data:** 143,691 resolved binary Polymarket markets (2024-07 to 2026-11, lifetime volume >= $10k,
+lifetime >= 7 days) -> 392,040 point-in-time rows. 63% of markets are sports.
+
+**Validation** (64,021 rows, 7,427 events; trained on events closing before 2026-07-26):
+
+| model | Brier | log loss | ECE | Brier diff vs market [95% CI] |
+|---|---|---|---|---|
+| market price | 0.1914 | 0.5551 | 0.034 | |
+| logistic recalibration | 0.1915 | 0.5551 | 0.032 | +0.0000 [-0.0000, +0.0001] |
+| residual GBM, price only | 0.1905 | 0.5525 | 0.023 | -0.0009 [-0.0012, -0.0007] |
+| residual GBM, + price path | 0.1901 | 0.5515 | 0.021 | -0.0013 [-0.0015, -0.0010] |
+| **residual GBM, + activity (chosen)** | **0.1901** | **0.5513** | **0.022** | **-0.0013 [-0.0016, -0.0011]** |
+| residual GBM, + market info | 0.1905 | 0.5528 | 0.025 | -0.0009 [-0.0012, -0.0007] |
+| GBM from scratch (all features) | 0.1903 | 0.5522 | 0.026 | -0.0012 [-0.0014, -0.0009] |
+
+The improvement is small but significant, and it holds at every horizon (24h, 72h, 168h). Full
+tables: `results/val/`.
+
+**Live forward test** (2,751 rows, 968 markets, snapshots 2026-11-10 to 2026-11-25): the chosen
+model is currently **slightly worse** than the market (Brier 0.0701 vs 0.0670, diff +0.0031
+[+0.0022, +0.0040]). See `results/live/summary.md`.
+
+**Caveats found so far:**
+- The historical backtest ROI (+14% at |edge| > 0.05) is not trustworthy. Historical prices come
+  from 3h/12h buckets that are not exactly tradable prices, and live, the same strategy loses money.
+- The live set is a different population: half its rows are near-certain markets, and soccer
+  "Exact Score: Any Other Score?" markets (priced ~15%, resolving YES ~1%) make up a third of it.
+- `n_siblings` was the top validation feature but can't be computed the same way historically and
+  live, so it's excluded (see `models/gbm.py`).
+- The historical filter uses *final* lifetime volume, while live snapshots use volume so far.
+
 ## Approach
 
 - **Task:** for a binary market at T = 7 days, 3 days and 24 hours before its scheduled close,

@@ -3,7 +3,8 @@
 Features for a snapshot taken at T use only price buckets closed by T (the price series is
 re-fetched, then cut at T), and the model was trained only on events that closed before
 splits.test_start, so these predictions are out-of-sample even when produced after the snapshot
-date. Existing prediction files are never overwritten.
+date. Only markets within live.eval_hours_to_close of their scheduled end are predicted (the
+horizon range the model was trained on). Existing prediction files are never overwritten.
 
     python -m edgefinder.live.predict
 """
@@ -86,7 +87,13 @@ def main() -> None:
     if not todo:
         return
 
-    snaps = {f.name: pd.read_parquet(f) for f in todo}
+    lo, hi = live["eval_hours_to_close"]
+
+    def in_range(snap: pd.DataFrame) -> pd.DataFrame:
+        hours = (snap["end_date"] - snap["snapshot_ts"]).dt.total_seconds() / 3600
+        return snap[(hours >= lo) & (hours <= hi)]
+
+    snaps = {f.name: in_range(pd.read_parquet(f)) for f in todo}
     all_snap = pd.concat(snaps.values(), ignore_index=True)
     tokens = sorted(all_snap["token_id_yes"].unique())
     log.info("fetching price history for %d tokens", len(tokens))
@@ -98,12 +105,8 @@ def main() -> None:
         feats = snapshot_features(snap, series, starts)
         feats["model_prob"] = model.predict(feats)
         feats["edge"] = feats["model_prob"] - feats["snapshot_price"]
-        h = feats["hours_to_close"]
-        lo, hi = live["eval_hours_to_close"]
-        feats["in_eval_range"] = (h >= lo) & (h <= hi)
         feats.to_parquet(pred_dir / name, index=False, compression="zstd")
-        log.info("%s: %d predictions (%d in eval range)", name, len(feats),
-                 int(feats["in_eval_range"].sum()))
+        log.info("%s: %d predictions", name, len(feats))
 
 
 if __name__ == "__main__":

@@ -2,7 +2,7 @@
 
     python -m edgefinder.eval.live_eval   # -> results/live/summary.md
 
-Only rows inside live.eval_hours_to_close are scored. The market baseline is the actual
+Predictions only exist inside live.eval_hours_to_close. The market baseline is the actual
 snapshot price. Each (market, snapshot) pair is one row; the bootstrap resamples whole events.
 """
 
@@ -25,7 +25,7 @@ def load_scored(cfg) -> pd.DataFrame:
     preds = pd.concat((pd.read_parquet(f) for f in files), ignore_index=True)
     outcomes = pd.read_parquet(repo_path(live["outcomes_path"]))
     outcomes = outcomes[outcomes["status"] == "resolved"][["market_id", "outcome", "resolved_at"]]
-    df = preds[preds["in_eval_range"]].merge(outcomes, on="market_id")
+    df = preds.merge(outcomes, on="market_id")
     df = df[df["resolved_at"] > df["snapshot_ts"]]  # snapshot must predate resolution
     df["label"] = df["outcome"].astype(int)
     return df.reset_index(drop=True)

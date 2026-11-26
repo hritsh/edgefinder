@@ -25,22 +25,18 @@ if not files:
     st.stop()
 latest = pd.read_parquet(files[-1])
 open_now = latest[latest["end_date"] > pd.Timestamp.now(tz="UTC")]
-in_range = open_now[open_now["in_eval_range"]]
 
 threshold = st.sidebar.slider("Flag when |edge| exceeds", 0.0, 0.3, 0.05, 0.01)
 categories = st.sidebar.multiselect("Category", sorted(latest["category"].unique()))
-only_range = st.sidebar.checkbox(
-    "Only markets closing within the model's horizon (12h-8d)", value=True
-)
 
 outcomes = pd.read_parquet(OUTCOMES) if OUTCOMES.exists() else pd.DataFrame()
 c1, c2, c3, c4 = st.columns(4)
-c1.metric("Open markets scanned", f"{len(open_now):,}")
-c2.metric("Flagged", f"{(in_range['edge'].abs() > threshold).sum():,}")
+c1.metric("Open markets scored (closing in 12h-8d)", f"{len(open_now):,}")
+c2.metric("Flagged", f"{(open_now['edge'].abs() > threshold).sum():,}")
 c3.metric("Live-test markets resolved", f"{len(outcomes):,}")
 c4.metric("Snapshot", files[-1].stem)
 
-view = in_range if only_range else open_now
+view = open_now
 if categories:
     view = view[view["category"].isin(categories)]
 view = view.assign(abs_edge=view["edge"].abs()).sort_values("abs_edge", ascending=False)

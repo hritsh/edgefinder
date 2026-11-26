@@ -48,7 +48,7 @@ st.dataframe(
     table.style.format(
         {"price": "{:.3f}", "model_prob": "{:.3f}", "edge": "{:+.3f}", "hours to close": "{:.0f}"}
     ).map(lambda e: f"color: {'green' if e > 0 else 'red'}", subset=["edge"]),
-    use_container_width=True,
+    width="stretch",
     hide_index=True,
     height=500,
 )

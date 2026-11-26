@@ -15,6 +15,9 @@ kalshi:
 live:
   snapshot_dir: data/live/snapshots
   outcomes_path: data/live/outcomes.parquet
+  predictions_dir: data/live/predictions
+  # Live rows are scored only inside the horizon range the model was trained on (hours).
+  eval_hours_to_close: [12, 192]
   filters:
     min_volume_usd: 10000       # lifetime volume
     min_liquidity_usd: 1000
@@ -43,3 +46,11 @@ dataset:
 splits:
   val_start: "2026-07-26T00:00:00Z"
   test_start: "2026-09-26T00:00:00Z"
+
+eval:
+  n_boot: 1000
+  volume_thresholds: [10000, 50000, 250000]
+
+backtest:
+  thresholds: [0.05, 0.10]
+  cost_per_share: 0.02   # conservative spread + fee haircut per $1 share

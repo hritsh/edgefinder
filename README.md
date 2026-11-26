@@ -29,7 +29,7 @@ market price (the "edge") and ranks open markets by how mispriced they look.
 ## Pipeline
 
 ```bash
-uv venv -p 3.12 && uv pip install -e ".[dev,app]"
+uv venv -p 3.12 && uv pip install -e ".[dev,app]"   # macOS: LightGBM also needs `brew install libomp`
 
 python -m edgefinder.data.pull_history markets   # resolved markets -> data/raw/markets.parquet
 python -m edgefinder.data.pull_history prices    # price history (resumable, takes hours)

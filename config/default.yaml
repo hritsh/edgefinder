@@ -23,4 +23,23 @@ live:
   # A closed market counts as resolved when one side pays at least this much.
   resolved_payout_threshold: 0.99
 
+# One-time historical pull of resolved markets (training data + test set 1).
+history:
+  raw_dir: data/raw
+  end_date_min: "2025-01-01T00:00:00Z"   # scheduled end date lower bound
+  min_volume_usd: 10000
+  min_lifetime_days: 7
+  bucket_seconds: 10800                   # 3h price buckets
+  workers: 4                              # concurrent price-history requests
+  checkpoint_every: 500                   # markets per prices part file
+
 horizons_hours: [168, 72, 24]
+
+dataset:
+  path: data/processed/dataset.parquet
+
+# Pre-registered split boundaries (by each event's last close time). Do not move test_start after
+# looking at results. Test set 1 = events closing in the final ~2 months before the pull.
+splits:
+  val_start: "2026-07-26T00:00:00Z"
+  test_start: "2026-09-26T00:00:00Z"

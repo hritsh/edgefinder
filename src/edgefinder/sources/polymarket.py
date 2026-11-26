@@ -1,7 +1,13 @@
-"""Polymarket Gamma API client (market metadata).
+"""Polymarket clients: Gamma API (market metadata) and Data API v2 (price history).
 
-Uses the keyset endpoint (`/markets/keyset`): cursor pagination via `after_cursor`/`next_cursor`,
-max 100 per page, `offset` is rejected. `closed=any` only works together with an id filter.
+Gamma: the keyset endpoint (`/markets/keyset`) uses cursor pagination via
+`after_cursor`/`next_cursor`, max 100 per page, and rejects `offset`. `closed=any` only works
+together with an id filter.
+
+Data API v2 `/prices-history`: `interval=max` with `bucket_seconds` of 10800 (3h) or 43200 (12h)
+covers a market's whole life. Pages follow `pagination.next_cursor`. The last point of a resolved
+market is the settlement payout (`resolution_seconds == 0`), which callers must not use as a
+feature.
 """
 
 from __future__ import annotations
@@ -24,12 +30,14 @@ class PolymarketClient:
     def __init__(
         self,
         gamma_base: str = "https://gamma-api.polymarket.com",
+        data_base: str = "https://data-api.polymarket.com/v2",
         page_size: int = 100,
         request_sleep_s: float = 0.25,
         max_retries: int = 5,
         timeout_s: float = 30,
     ) -> None:
         self.gamma_base = gamma_base.rstrip("/")
+        self.data_base = data_base.rstrip("/")
         self.page_size = page_size
         self.request_sleep_s = request_sleep_s
         self.max_retries = max_retries
@@ -42,6 +50,7 @@ class PolymarketClient:
         pm = cfg["polymarket"]
         return cls(
             gamma_base=pm["gamma_base"],
+            data_base=pm["data_base"],
             page_size=pm["page_size"],
             request_sleep_s=pm["request_sleep_s"],
             max_retries=pm["max_retries"],
@@ -93,6 +102,26 @@ class PolymarketClient:
             out.extend(page.get("markets") or [])
             time.sleep(self.request_sleep_s)
         return out
+
+    def get_price_history(self, token_id: str, bucket_seconds: int = 10800) -> list[dict[str, Any]]:
+        """Whole-life price series for one outcome token, oldest first.
+
+        Each point is {"timestamp": epoch_s, "price": float, "resolution_seconds": int}.
+        """
+        url = f"{self.data_base}/prices-history"
+        params: dict[str, Any] = {
+            "token_id": token_id,
+            "interval": "max",
+            "bucket_seconds": bucket_seconds,
+        }
+        points: list[dict[str, Any]] = []
+        while True:
+            page = self._get(url, params)
+            points.extend(page.get("data") or [])
+            cursor = (page.get("pagination") or {}).get("next_cursor")
+            if not cursor:
+                return points
+            params = {"token_id": token_id, "cursor": cursor}
 
 
 def parse_json_list(value: Any) -> list[Any]:

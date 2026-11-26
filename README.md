@@ -17,7 +17,7 @@ market price (the "edge") and ranks open markets by how mispriced they look.
 
 ## Live test set
 
-`.github/workflows/snapshot.yml` runs daily at 13:17 UTC:
+`.github/workflows/snapshot.yml` runs three times a day (the first successful run each UTC day writes the snapshot):
 
 1. `python -m edgefinder.live.snapshot` saves open binary markets that pass the filters in
    `config/default.yaml` to `data/live/snapshots/YYYY-MM-DD.parquet`.

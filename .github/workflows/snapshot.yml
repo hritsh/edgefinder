@@ -3,7 +3,9 @@ name: Live snapshot
 # Builds the live forward test set: snapshot open markets daily, then record any outcomes.
 on:
   schedule:
-    - cron: "17 13 * * *" # 13:17 UTC daily (off the hour; GitHub cron can run late)
+    # GitHub often starts scheduled runs hours late (we lost 2026-11-23 that way), so try three
+    # times a day. snapshot.py skips a day that already has a file, so extra runs are cheap.
+    - cron: "17 1,9,17 * * *"
   workflow_dispatch:
 
 permissions:

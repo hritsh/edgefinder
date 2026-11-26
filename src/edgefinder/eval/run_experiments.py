@@ -119,7 +119,7 @@ def run(cfg: dict[str, Any], final: bool) -> None:
     summary = pd.DataFrame(rows)
     summary.to_csv(out / "summary.csv", index=False)
 
-    main_models = ["market", "logreg", "gbm_residual+price_now+path+activity+market"]
+    main_models = ["market", "logreg", "gbm_residual+" + "+".join(cfg["model"]["feature_groups"])]
     main_preds = {k: preds[k] for k in main_models}
     for by in ("horizon_h", "category"):
         breakdown(evald, main_preds, by).to_csv(out / f"by_{by}.csv", index=False)

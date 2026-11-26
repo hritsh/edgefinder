@@ -47,6 +47,10 @@ splits:
   val_start: "2026-07-26T00:00:00Z"
   test_start: "2026-09-26T00:00:00Z"
 
+# Production (live) model, chosen on the validation split only.
+model:
+  feature_groups: [price_now, path, activity]
+
 eval:
   n_boot: 1000
   volume_thresholds: [10000, 50000, 250000]

@@ -21,9 +21,12 @@ FEATURE_GROUPS: dict[str, list[str]] = {
     "price_now": ["price", "logit_price", "hours_to_close"],
     "path": ["chg_1d", "chg_3d", "chg_7d", "vol_7d", "min_7d", "max_7d", "range_7d",
              "frac_extreme"],
-    # Trading-activity proxies from the price series (no point-in-time volume source yet).
-    "activity": ["frac_moved_7d", "n_points_7d", "hours_since_last_point"],
-    "market": ["market_age_days", "log_duration_days", "n_siblings", "neg_risk", "category"],
+    # Trading-activity proxy from the price series (no point-in-time volume source yet).
+    "activity": ["frac_moved_7d"],
+    # n_siblings is deliberately left out: historical counts come from markets whose *final*
+    # volume passed the filter, while live counts only see siblings that pass it so far (median
+    # 4 vs 1), and that mismatch made the model badly miscalibrated on the live set.
+    "market": ["market_age_days", "log_duration_days", "neg_risk", "category"],
 }
 ALL_FEATURES = [f for group in FEATURE_GROUPS.values() for f in group]
 DEFAULT_PARAMS: dict[str, Any] = {

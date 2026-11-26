@@ -18,7 +18,7 @@ import pandas as pd
 from edgefinder.config import load_config, repo_path
 from edgefinder.data.splits import split_frames
 from edgefinder.eval.run_experiments import early_stopping_split
-from edgefinder.models.gbm import ALL_FEATURES, ResidualGBM
+from edgefinder.models.gbm import FEATURE_GROUPS, ResidualGBM
 
 log = logging.getLogger(__name__)
 ARTIFACT = "artifacts/gbm_residual"
@@ -53,7 +53,8 @@ def main() -> None:
     df = df[df["volume"] >= cfg["history"]["min_volume_usd"]]
     s = split_frames(df, cfg)
     train = pd.concat([s["train"], s["val"]], ignore_index=True)
-    model = ResidualGBM(ALL_FEATURES).fit(*early_stopping_split(train))
+    features = [f for g in cfg["model"]["feature_groups"] for f in FEATURE_GROUPS[g]]
+    model = ResidualGBM(features).fit(*early_stopping_split(train))
     save(model, cfg["splits"]["test_start"])
     log.info("trained on %d rows; saved %s", len(train), ARTIFACT)
 

@@ -49,7 +49,10 @@ splits:
 
 # Production (live) model, chosen on the validation split only.
 model:
-  feature_groups: [price_now, path, activity]
+  # Bump the version whenever the live model changes: each version freezes its own live
+  # predictions under live.predictions_dir/<version>/, so older ones are never overwritten.
+  version: v2
+  feature_groups: [price_now, path, activity, type]
 
 eval:
   n_boot: 1000

@@ -5,13 +5,16 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pandas as pd
 import streamlit as st
 
 ROOT = Path(__file__).resolve().parents[1]
-PRED_DIR = ROOT / "data" / "live" / "predictions"
+# Show the predictions of the model version currently deployed.
+VERSION = json.loads((ROOT / "artifacts" / "gbm_residual.json").read_text()).get("version", "v1")
+PRED_DIR = ROOT / "data" / "live" / "predictions" / VERSION
 OUTCOMES = ROOT / "data" / "live" / "outcomes.parquet"
 RESULTS = ROOT / "results"
 
@@ -34,7 +37,7 @@ c1, c2, c3, c4 = st.columns(4)
 c1.metric("Open markets scored (closing in 12h-8d)", f"{len(open_now):,}")
 c2.metric("Flagged", f"{(open_now['edge'].abs() > threshold).sum():,}")
 c3.metric("Live-test markets resolved", f"{len(outcomes):,}")
-c4.metric("Snapshot", files[-1].stem)
+c4.metric(f"Snapshot (model {VERSION})", files[-1].stem)
 
 view = open_now
 if categories:

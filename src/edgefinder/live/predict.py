@@ -1,10 +1,11 @@
-"""Model predictions for every live snapshot -> data/live/predictions/YYYY-MM-DD.parquet.
+"""Model predictions for every live snapshot -> data/live/predictions/<version>/YYYY-MM-DD.parquet.
 
 Features for a snapshot taken at T use only price buckets closed by T (the price series is
 re-fetched, then cut at T), and the model was trained only on events that closed before
 splits.test_start, so these predictions are out-of-sample even when produced after the snapshot
-date. Only markets within live.eval_hours_to_close of their scheduled end are predicted (the
-horizon range the model was trained on). Existing prediction files are never overwritten.
+date. Each model version keeps its own folder. Only markets within live.eval_hours_to_close of
+their scheduled end are predicted (the horizon range the model was trained on). Existing
+prediction files are never overwritten.
 
     python -m edgefinder.live.predict
 """
@@ -80,10 +81,17 @@ def main() -> None:
     cfg = load_config(args.config)
     live = cfg["live"]
     snap_dir = repo_path(live["snapshot_dir"])
-    pred_dir = repo_path(live["predictions_dir"])
+    model = train.load()
+    pred_dir = repo_path(live["predictions_dir"]) / str(model.version)
     pred_dir.mkdir(parents=True, exist_ok=True)
-    todo = [f for f in sorted(snap_dir.glob("*.parquet")) if not (pred_dir / f.name).exists()]
-    log.info("%d snapshot files need predictions", len(todo))
+    # A snapshot taken before the training cutoff could share outcomes with the training data.
+    cutoff = model.train_cutoff.strftime("%Y-%m-%d")
+    todo = [
+        f
+        for f in sorted(snap_dir.glob("*.parquet"))
+        if not (pred_dir / f.name).exists() and f.stem > cutoff
+    ]
+    log.info("model %s: %d snapshot files need predictions", model.version, len(todo))
     if not todo:
         return
 
@@ -100,7 +108,6 @@ def main() -> None:
     tokens = sorted(pd.concat(snaps.values())["token_id_yes"].unique())
     log.info("fetching price history for %d tokens", len(tokens))
     series = fetch_series(cfg, tokens)
-    model = train.load()
 
     for name, snap in snaps.items():
         feats = snapshot_features(snap, series, starts)

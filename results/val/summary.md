@@ -14,5 +14,12 @@ brier_diff = model - market (negative is better); 95% CI and p-value from 1000 e
 | gbm_residual+price_now+path+activity+type        | 64021 | 0.18915 |    0.54923 | 0.01978 |     -0.00229 |  -0.00273 |  -0.00189 |     0.001 |       7427 |        9306 |    0.28676 |       1062 |   0.4189  |
 | gbm_residual+price_now+path+activity+type+market | 64021 | 0.18962 |    0.55069 | 0.02128 |     -0.00182 |  -0.00223 |  -0.00146 |     0.001 |       7427 |        6978 |    0.24143 |        945 |   0.43812 |
 | gbm_scratch+all                                  | 64021 | 0.18943 |    0.55004 | 0.02046 |     -0.00201 |  -0.00244 |  -0.00162 |     0.001 |       7427 |        7688 |    0.26477 |       1079 |   0.34674 |
+| gbm_residual+price_now+path+activity+type+text4  | 64021 | 0.18936 |    0.54986 | 0.01712 |     -0.00208 |  -0.00266 |  -0.0015  |     0.001 |       7427 |       12765 |    0.22056 |       2559 |   0.35524 |
+| mlp_residual+price_now+path+activity+type        | 64021 | 0.18983 |    0.551   | 0.02196 |     -0.00161 |  -0.00199 |  -0.00125 |     0.001 |       7427 |        8031 |    0.26165 |         41 |   0.37033 |
+| mlp_residual+price_now+path+activity+type+text   | 64021 | 0.19038 |    0.55367 | 0.0294  |     -0.00106 |  -0.00168 |  -0.00046 |     0.001 |       7427 |       14563 |    0.13722 |       1057 |   0.40035 |
 
-gbm_residual+price_now+path+activity+type vs gbm_residual+price_now+path+activity: brier_diff -0.00097 [-0.00130, -0.00067], p = 0.001
+Paired tests (brier_diff = first - second, event bootstrap):
+
+- gbm_residual+price_now+path+activity+type vs gbm_residual+price_now+path+activity: -0.00097 [-0.00130, -0.00067], p = 0.001
+- gbm_residual+price_now+path+activity+type+text4 vs gbm_residual+price_now+path+activity+type: +0.00021 [-0.00014, +0.00061], p = 0.238
+- mlp_residual+price_now+path+activity+type+text vs mlp_residual+price_now+path+activity+type: +0.00055 [+0.00013, +0.00098], p = 0.008

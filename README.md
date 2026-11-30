@@ -27,11 +27,28 @@ groups are added cumulatively:
 | **residual GBM, + market type (chosen, v2)** | **0.1891** | **0.5492** | **0.020** | **-0.0023 [-0.0027, -0.0019]** |
 | residual GBM, + market info | 0.1896 | 0.5507 | 0.021 | -0.0018 [-0.0022, -0.0015] |
 | GBM from scratch (all features) | 0.1894 | 0.5500 | 0.021 | -0.0020 [-0.0024, -0.0016] |
+| residual GBM, chosen + question text (4 PCA dims) | 0.1894 | 0.5499 | 0.017 | -0.0021 [-0.0027, -0.0015] |
+| residual MLP, chosen features | 0.1898 | 0.5510 | 0.022 | -0.0016 [-0.0020, -0.0013] |
+| residual MLP, chosen features + question text | 0.1904 | 0.5537 | 0.029 | -0.0011 [-0.0017, -0.0005] |
 
 The market-type feature (the question's template family: exact score, spread, over/under, price
 level, ... in `features/question_type.py`) improves the model by a further -0.0010 Brier
 [-0.0013, -0.0007] in a paired test. The biggest gains are on exact-score markets. Full tables,
 including per-type and per-horizon breakdowns: `results/val/`.
+
+**Does the question text help?** No. We embedded every question with a pretrained
+sentence-transformer (`all-MiniLM-L6-v2`, `features/text_embed.py`) and tried two ways of using it
+(`models/text_models.py`), both starting from the market's log-odds like the main model:
+- Adding the top principal components of the embedding to the GBM made it worse for every size we
+  tried (4, 8 or 16 components: +0.0002, +0.0007, +0.0010 Brier vs no text; 4 is in the table,
+  and its gap is not significant, p = 0.24).
+- A small PyTorch MLP on the same tabular features was itself weaker than the GBM, and adding the
+  full 384-d embedding made it significantly worse (+0.0006 [+0.0001, +0.0010], p = 0.008), even
+  with heavier dropout and weight decay.
+
+So the useful part of the wording is its template (the market-type feature). Beyond that, the
+embeddings mostly let the model memorize topics from older markets that don't carry over to newer
+ones. The live model stays v2, which uses no text.
 
 **Live forward test** (about 3,600 rows, 1,200 markets, snapshots 2026-11-10 to 2026-11-29): both
 model versions are currently **slightly worse** than the market (diff about +0.0032 Brier). See
@@ -75,12 +92,14 @@ test run (`train --deploy`) and score it only on snapshots taken after its train
 ## Pipeline
 
 ```bash
-uv venv -p 3.12 && uv pip install -e ".[dev,app]"   # macOS: LightGBM also needs `brew install libomp`
+uv venv -p 3.12 && uv pip install -e ".[dev,app,text]"   # macOS: LightGBM also needs `brew install libomp`
 
 python -m edgefinder.data.pull_history markets   # resolved markets -> data/raw/markets.parquet
 python -m edgefinder.data.pull_history prices    # price history (resumable, takes hours)
 python -m edgefinder.data.build_dataset          # point-in-time rows -> data/processed/
+python -m edgefinder.features.text_embed         # question embeddings -> data/cache/ (needs .[text])
 python -m edgefinder.eval.run_experiments        # train on train, report on val -> results/val/
+                                                 #   (--no-text skips the text-embedding models)
 python -m edgefinder.models.train                # live model on train+val -> artifacts/
 python -m edgefinder.live.predict                # predictions -> data/live/predictions/<version>/
 python -m edgefinder.eval.live_eval              # live forward test -> results/live/

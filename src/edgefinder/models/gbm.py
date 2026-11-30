@@ -15,6 +15,7 @@ import pandas as pd
 
 from edgefinder.features.market_info import CATEGORIES
 from edgefinder.features.price_path import logit
+from edgefinder.features.question_type import market_types
 
 # Cumulative ablation order: each group is added on top of the previous ones.
 FEATURE_GROUPS: dict[str, list[str]] = {
@@ -23,6 +24,8 @@ FEATURE_GROUPS: dict[str, list[str]] = {
              "frac_extreme"],
     # Trading-activity proxy from the price series (no point-in-time volume source yet).
     "activity": ["frac_moved_7d"],
+    # Template family of the question (exact score, spread, price level, ...), fixed at creation.
+    "type": ["market_type"],
     # n_siblings is deliberately left out: historical counts come from markets whose *final*
     # volume passed the filter, while live counts only see siblings that pass it so far (median
     # 4 vs 1), and that mismatch made the model badly miscalibrated on the live set.
@@ -64,9 +67,14 @@ class ResidualGBM:
         self.early_stopping_rounds = early_stopping_rounds
         self.name = name or ("gbm_residual" if residual else "gbm_scratch")
         self.booster: lgb.Booster | None = None
+        self.version: str | None = None
+        self.train_cutoff: pd.Timestamp | None = None
 
     def _matrix(self, df: pd.DataFrame) -> pd.DataFrame:
-        X = df[self.features].copy()
+        X = df[[f for f in self.features if f != "market_type"]].copy()
+        if "market_type" in self.features:
+            X["market_type"] = market_types(df["question"])
+            X = X[self.features]
         if "category" in X:
             X["category"] = pd.Categorical(X["category"], categories=CATEGORIES)
         return X

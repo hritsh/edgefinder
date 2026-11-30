@@ -27,6 +27,7 @@ from edgefinder.eval.metrics import (
     calibration_table,
     score,
 )
+from edgefinder.features.question_type import market_type
 from edgefinder.models.baselines import LogisticRecalibration, MarketPrice
 from edgefinder.models.gbm import FEATURE_GROUPS, ResidualGBM
 
@@ -121,7 +122,8 @@ def run(cfg: dict[str, Any], final: bool) -> None:
 
     main_models = ["market", "logreg", "gbm_residual+" + "+".join(cfg["model"]["feature_groups"])]
     main_preds = {k: preds[k] for k in main_models}
-    for by in ("horizon_h", "category"):
+    evald = evald.assign(market_type=evald["question"].map(market_type))
+    for by in ("horizon_h", "category", "market_type"):
         breakdown(evald, main_preds, by).to_csv(out / f"by_{by}.csv", index=False)
     vol_rows = []
     for v in cfg["eval"]["volume_thresholds"]:
@@ -130,6 +132,12 @@ def run(cfg: dict[str, Any], final: bool) -> None:
             vol_rows.append({"min_volume": v, "model": k, **score(p[mask], y[mask])})
     pd.DataFrame(vol_rows).to_csv(out / "by_min_volume.csv", index=False)
     calibration_plot(evald, main_preds, out / "calibration.png")
+    # Paired test of the type feature: production model vs the same model without it.
+    no_type = "gbm_residual+price_now+path+activity"
+    type_test = None
+    if main_models[-1] != no_type and no_type in preds:
+        type_test = bootstrap_diff(evald, preds[main_models[-1]], preds[no_type],
+                                   n_boot=cfg["eval"]["n_boot"])
     fitted[main_models[-1]].feature_importance().to_csv(out / "feature_importance.csv")
 
     with open(out / "summary.md", "w") as f:
@@ -141,6 +149,10 @@ def run(cfg: dict[str, Any], final: bool) -> None:
         f.write(f"{bt['cost_per_share']}/share spread+fee haircut.\n\n")
         f.write(summary.round(5).to_markdown(index=False))
         f.write("\n")
+        if type_test is not None:
+            f.write(f"\n{main_models[-1]} vs {no_type}: brier_diff ")
+            f.write(f"{type_test['brier_diff']:.5f} [{type_test['ci_low']:.5f}, ")
+            f.write(f"{type_test['ci_high']:.5f}], p = {type_test['p_value']:.3f}\n")
     log.info("wrote %s", out)
 
 

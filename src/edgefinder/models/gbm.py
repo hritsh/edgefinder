@@ -51,6 +51,8 @@ def sigmoid(x: np.ndarray) -> np.ndarray:
 
 
 class ResidualGBM:
+    early_stopping = True  # fit(train, val) uses val for early stopping
+
     def __init__(
         self,
         features: list[str] | None = None,

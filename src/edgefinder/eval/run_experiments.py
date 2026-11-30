@@ -3,6 +3,9 @@
     python -m edgefinder.eval.run_experiments           # train -> evaluate on val
     python -m edgefinder.eval.run_experiments --final   # train+val -> evaluate on test (once!)
 
+Text models (question embeddings, see models/text_models.py) need the `text` extra and the cached
+embeddings (python -m edgefinder.features.text_embed); pass --no-text to skip them.
+
 GBM early stopping always uses the most recent 15% of training events, never the split being
 reported. Outputs go to results/<split>/.
 """
@@ -43,18 +46,27 @@ def early_stopping_split(train: pd.DataFrame, frac: float = 0.15):
     return train[~is_late], train[is_late]
 
 
-def build_models() -> list[Any]:
+def build_models(cfg: dict[str, Any], text: bool) -> list[Any]:
     models: list[Any] = [MarketPrice(), LogisticRecalibration()]
     groups = list(FEATURE_GROUPS)
     for i in range(len(groups)):
         feats = [f for g in groups[: i + 1] for f in FEATURE_GROUPS[g]]
         models.append(ResidualGBM(feats, name="gbm_residual+" + "+".join(groups[: i + 1])))
     models.append(ResidualGBM(residual=False, name="gbm_scratch+all"))
+    if text:
+        from edgefinder.models.text_models import ResidualMLP, TextGBM
+
+        chosen = [f for g in cfg["model"]["feature_groups"] for f in FEATURE_GROUPS[g]]
+        tag = "+".join(cfg["model"]["feature_groups"])
+        k = cfg["model"]["text_components"]
+        models.append(TextGBM(chosen, n_components=k, name=f"gbm_residual+{tag}+text{k}"))
+        models.append(ResidualMLP(chosen, use_text=False, name=f"mlp_residual+{tag}"))
+        models.append(ResidualMLP(chosen, use_text=True, name=f"mlp_residual+{tag}+text"))
     return models
 
 
 def fit(model: Any, train: pd.DataFrame) -> Any:
-    if isinstance(model, ResidualGBM):
+    if getattr(model, "early_stopping", False):
         fit_part, es_part = early_stopping_split(train)
         return model.fit(fit_part, es_part)
     return model.fit(train)
@@ -84,7 +96,7 @@ def calibration_plot(df: pd.DataFrame, preds: dict[str, np.ndarray], path: Path)
     plt.close(fig)
 
 
-def run(cfg: dict[str, Any], final: bool) -> None:
+def run(cfg: dict[str, Any], final: bool, text: bool = True) -> None:
     df = pd.read_parquet(repo_path(cfg["dataset"]["path"]))
     min_vol = cfg["history"]["min_volume_usd"]
     df = df[df["volume"] >= min_vol]
@@ -98,7 +110,7 @@ def run(cfg: dict[str, Any], final: bool) -> None:
 
     preds: dict[str, np.ndarray] = {}
     fitted: dict[str, Any] = {}
-    for model in build_models():
+    for model in build_models(cfg, text):
         fitted[model.name] = fit(model, train)
         preds[model.name] = model.predict(evald)
         log.info("%s done", model.name)
@@ -132,12 +144,16 @@ def run(cfg: dict[str, Any], final: bool) -> None:
             vol_rows.append({"min_volume": v, "model": k, **score(p[mask], y[mask])})
     pd.DataFrame(vol_rows).to_csv(out / "by_min_volume.csv", index=False)
     calibration_plot(evald, main_preds, out / "calibration.png")
-    # Paired test of the type feature: production model vs the same model without it.
-    no_type = "gbm_residual+price_now+path+activity"
-    type_test = None
-    if main_models[-1] != no_type and no_type in preds:
-        type_test = bootstrap_diff(evald, preds[main_models[-1]], preds[no_type],
-                                   n_boot=cfg["eval"]["n_boot"])
+    # Paired tests of single additions against the chosen model (or of it against its parent).
+    chosen = main_models[-1]
+    pairs = [(chosen, "gbm_residual+price_now+path+activity")]
+    pairs += [(m, chosen) for m in preds if m.startswith(chosen + "+text")]
+    pairs += [(m, m.removesuffix("+text")) for m in preds if m.startswith("mlp") and "+text" in m]
+    paired = [
+        (a, b, bootstrap_diff(evald, preds[a], preds[b], n_boot=cfg["eval"]["n_boot"]))
+        for a, b in pairs
+        if a in preds and b in preds and a != b
+    ]
     fitted[main_models[-1]].feature_importance().to_csv(out / "feature_importance.csv")
 
     with open(out / "summary.md", "w") as f:
@@ -149,10 +165,11 @@ def run(cfg: dict[str, Any], final: bool) -> None:
         f.write(f"{bt['cost_per_share']}/share spread+fee haircut.\n\n")
         f.write(summary.round(5).to_markdown(index=False))
         f.write("\n")
-        if type_test is not None:
-            f.write(f"\n{main_models[-1]} vs {no_type}: brier_diff ")
-            f.write(f"{type_test['brier_diff']:.5f} [{type_test['ci_low']:.5f}, ")
-            f.write(f"{type_test['ci_high']:.5f}], p = {type_test['p_value']:.3f}\n")
+        if paired:
+            f.write("\nPaired tests (brier_diff = first - second, event bootstrap):\n\n")
+        for a, b, t in paired:
+            f.write(f"- {a} vs {b}: {t['brier_diff']:+.5f} [{t['ci_low']:+.5f}, ")
+            f.write(f"{t['ci_high']:+.5f}], p = {t['p_value']:.3f}\n")
     log.info("wrote %s", out)
 
 
@@ -160,9 +177,10 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", default=None)
     parser.add_argument("--final", action="store_true", help="evaluate on the test split")
+    parser.add_argument("--no-text", action="store_true", help="skip the text-embedding models")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    run(load_config(args.config), args.final)
+    run(load_config(args.config), args.final, text=not args.no_text)
 
 
 if __name__ == "__main__":

@@ -53,6 +53,9 @@ model:
   # predictions under live.predictions_dir/<version>/, so older ones are never overwritten.
   version: v2
   feature_groups: [price_now, path, activity, type]
+  # PCA components of the question embedding for the text GBM ablation. Chosen on validation
+  # from {4, 8, 16}; every value was worse than no text, 4 least so.
+  text_components: 4
 
 eval:
   n_boot: 1000

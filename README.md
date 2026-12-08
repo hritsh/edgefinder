@@ -58,6 +58,30 @@ Before 2026-09-26 that template barely exists in our data (81 markets in train+v
 trained before the test period can learn it. The plan is to refit on all data after the final
 test run (`train --deploy`) and score it only on snapshots taken after its training cutoff.
 
+**Cross-platform test on Kalshi** (`results/kalshi/summary.md`): we scored the frozen v2 model,
+trained only on Polymarket, on 1,254 point-in-time rows from 575 resolved Kalshi markets (383
+events, 27 series) that closed 2026-09-28 to 2026-12-08, after the model's training cutoff. Rows
+are built exactly like the Polymarket data (`data/pull_kalshi.py`) from Kalshi's public hourly
+candles. Overall the model ties the Kalshi price: Brier 0.1486 vs 0.1492, diff -0.0006
+[-0.0024, +0.0013], p = 0.53, while calibration improves (ECE 0.027 vs 0.045).
+- **Sports** (842 rows, 336 events): the model beats Kalshi, -0.0024 [-0.0048, -0.0001], p = 0.046.
+- **Entertainment** (241 rows, mostly Rotten Tomatoes scores): the model is worse, +0.0022
+  [+0.0001, +0.0047], p = 0.042.
+
+Kalshi words its questions differently, so the market-type feature mostly sees the wrong template:
+sports questions ("Buffalo wins by over 1.5 points?") all fall into `other`, while Rotten Tomatoes
+thresholds ("... score? Above 75") match `price_level` because of the word "above". The
+correction learned from price paths carries over to sports; the template part does not carry
+over without a Kalshi-specific mapping. We did not tune the templates on Kalshi, which would turn
+this test into training data.
+
+How the sample was drawn: Kalshi has about 17k series and far more short-lived markets than its
+rate limit (~10 requests/s without an API key) lets us scan, so series were visited in a seeded
+random order until 4,000 candidate markets were found (1,000 series). Then at most 100 markets
+per series were kept, the same filters as Polymarket applied (binary, settled YES/NO, lifetime
+>= 7 days, >= $10k traded from candles), and rows were kept only if the market was still open at
+T. A few huge player-prop series were cut off after 20 pages of listings.
+
 **Caveats found so far:**
 - The historical backtest ROI (+14% at |edge| > 0.05) is not trustworthy. Historical prices come
   from 3h/12h buckets that are not exactly tradable prices, and live, the same strategy loses money.

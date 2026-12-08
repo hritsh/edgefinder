@@ -162,8 +162,34 @@ class KalshiClient:
     def get_candles(
         self, series: str, ticker: str, start_ts: int, end_ts: int, period_min: int = 60
     ) -> list[dict[str, Any]]:
-        """Candles for one market between two epoch-second times, oldest first."""
-        path = f"/series/{series}/markets/{ticker}/candlesticks"
+        """Candles for one market between two epoch-second times, oldest first.
+
+        Tries the series endpoint first; some markets settled before the historical cutoff
+        are only on `/historical/markets/{ticker}/candlesticks` (404 on the series one).
+        Returns [] if neither endpoint has the market.
+        """
+        paths = [
+            f"/series/{series}/markets/{ticker}/candlesticks",
+            f"/historical/markets/{ticker}/candlesticks",
+        ]
+        for path in paths:
+            try:
+                out = self._candles_from(path, start_ts, end_ts, period_min)
+            except requests.HTTPError as exc:
+                if exc.response is not None and exc.response.status_code == 404:
+                    continue
+                raise
+            break
+        else:
+            log.warning("no candles for %s on either endpoint", ticker)
+            return []
+        # Windows share their boundary, so drop a repeated candle.
+        seen: set[int] = set()
+        return [c for c in out if not (c["end_period_ts"] in seen or seen.add(c["end_period_ts"]))]
+
+    def _candles_from(
+        self, path: str, start_ts: int, end_ts: int, period_min: int
+    ) -> list[dict[str, Any]]:
         out: list[dict[str, Any]] = []
         window = CANDLE_WINDOW_DAYS * 86400
         lo = start_ts
@@ -172,9 +198,7 @@ class KalshiClient:
             params = {"start_ts": lo, "end_ts": hi, "period_interval": period_min}
             out.extend(self._get(path, params).get("candlesticks") or [])
             lo = hi
-        # Windows share their boundary, so drop a repeated candle.
-        seen: set[int] = set()
-        return [c for c in out if not (c["end_period_ts"] in seen or seen.add(c["end_period_ts"]))]
+        return out
 
 
 def _num(value: Any) -> float | None:

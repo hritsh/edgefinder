@@ -174,3 +174,36 @@ def test_rate_limiter_backs_off_and_recovers():
     for _ in range(1000):
         client._adapt(throttled=False)
     assert client.requests_per_s == pytest.approx(10)  # never faster than the configured cap
+
+
+def _http_error(status):
+    import requests
+
+    resp = requests.Response()
+    resp.status_code = status
+    return requests.HTTPError(response=resp)
+
+
+def test_get_candles_falls_back_to_historical(monkeypatch):
+    client = KalshiClient()
+    calls = []
+
+    def fake_get(path, params=None):
+        calls.append(path)
+        if path.startswith("/series/"):
+            raise _http_error(404)
+        return {"candlesticks": [_candle(3600, close=0.5, historical=True)]}
+
+    monkeypatch.setattr(client, "_get", fake_get)
+    assert len(client.get_candles("S", "T", 0, 7200)) == 1
+    assert calls == ["/series/S/markets/T/candlesticks", "/historical/markets/T/candlesticks"]
+
+
+def test_get_candles_missing_everywhere_returns_empty(monkeypatch):
+    client = KalshiClient()
+
+    def fake_get(path, params=None):
+        raise _http_error(404)
+
+    monkeypatch.setattr(client, "_get", fake_get)
+    assert client.get_candles("S", "T", 0, 7200) == []

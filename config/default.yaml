@@ -8,9 +8,30 @@ polymarket:
   max_retries: 5
   timeout_s: 30
 
+# Cross-platform test: score the frozen Polymarket model on resolved Kalshi markets.
+# Market data is public (no API key). See sources/kalshi.py and data/pull_kalshi.py.
 kalshi:
-  enabled: false          # flip on once the public API is verified
   base: https://api.elections.kalshi.com/trade-api/v2
+  page_size: 1000
+  max_requests_per_s: 9            # shared by all workers; 429s above ~10/s without an API key
+  max_retries: 5
+  timeout_s: 30
+  workers: 4
+  raw_dir: data/kalshi/raw
+  dataset_path: data/kalshi/dataset.parquet
+  # Markets must close after the frozen model's training cutoff (2026-09-26), plus a buffer, so
+  # the same real-world event can't be in the Polymarket training data under a slightly
+  # different close time.
+  min_close: "2026-09-28T00:00:00Z"
+  # Same thresholds as the Polymarket history (history.min_volume_usd / min_lifetime_days).
+  min_volume_usd: 10000             # dollars traded, from hourly candles
+  min_lifetime_days: 7
+  skip_frequencies: [fifteen_min, hourly, daily]   # can't reach the 7-day lifetime
+  target_candidates: 4000           # stop scanning (shuffled) series after this many markets
+  max_pages_per_series: 20         # x1000 markets; guards against parlay generator series
+  max_per_series: 100               # random sample per series so no family dominates
+  max_markets: 2500                 # random sample before fetching candles
+  seed: 441
 
 live:
   snapshot_dir: data/live/snapshots

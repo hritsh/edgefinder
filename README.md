@@ -103,6 +103,8 @@ python -m edgefinder.eval.run_experiments        # train on train, report on val
 python -m edgefinder.models.train                # live model on train+val -> artifacts/
 python -m edgefinder.live.predict                # predictions -> data/live/predictions/<version>/
 python -m edgefinder.eval.live_eval              # live forward test -> results/live/
+python -m edgefinder.data.pull_kalshi all        # Kalshi cross-platform rows -> data/kalshi/
+python -m edgefinder.eval.kalshi_eval            # frozen model on Kalshi -> results/kalshi/
 streamlit run app/streamlit_app.py               # dashboard
 
 python -m edgefinder.eval.run_experiments --final   # test set 1. Run once, at the end.

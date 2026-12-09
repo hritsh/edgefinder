@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import argparse
 import logging
+import subprocess
+from io import StringIO
 
 import pandas as pd
 
@@ -25,28 +27,86 @@ def versions(cfg) -> list[str]:
     return sorted(d.name for d in root.iterdir() if d.is_dir() and any(d.glob("*.parquet")))
 
 
-def load_scored(cfg, version: str) -> pd.DataFrame:
+def freeze_time(path):
+    """Use the commit that last changed these bytes, following the legacy v1 rename."""
+
+    def git(*args):
+        return subprocess.run(
+            ["git", *args], cwd=path.parent, capture_output=True, text=True, check=True
+        ).stdout.strip()
+
+    try:
+        if git("rev-parse", "--is-shallow-repository") != "false":
+            return pd.NaT
+        if git("status", "--porcelain", "--", path.name):
+            return pd.NaT
+        stamp = git("log", "-1", "--no-renames", "--format=%cI", "--", path.name)
+        if path.parent.name == "v1":
+            # Before versioning, the deployed v1 files lived directly under predictions/.
+            # Only inherit an older timestamp when the archived bytes match exactly.
+            legacy = "../" + path.name
+            prior = git(
+                "log", "-1", "--no-renames", "--diff-filter=AM", "--format=%H", "--", legacy
+            )
+            if prior and git("rev-parse", f"{prior}:./{legacy}") == git("hash-object", path.name):
+                stamp = git("show", "-s", "--format=%cI", prior)
+        return pd.to_datetime(stamp, utc=True, errors="coerce")
+    except (OSError, subprocess.CalledProcessError):
+        return pd.NaT
+
+
+def classify(frame):
+    snap = frame["snapshot_ts"]
+    frozen = frame["frozen_at"]
+    cohort = pd.Series("Unverified", index=frame.index)
+    cohort.loc[frozen.dt.normalize() > snap.dt.normalize()] = "Backfilled"
+    same_day = (frozen >= snap) & (frozen.dt.normalize() == snap.dt.normalize())
+    cohort.loc[same_day] = "Prospective"
+    cohort.loc[same_day & (frozen >= frame["resolved_at"])] = "Saved after close"
+    return cohort
+
+
+def load_predictions(cfg, version):
     live = cfg["live"]
     files = sorted((repo_path(live["predictions_dir"]) / version).glob("*.parquet"))
-    preds = pd.concat((pd.read_parquet(f) for f in files), ignore_index=True)
-    outcomes = pd.read_parquet(repo_path(live["outcomes_path"]))
-    outcomes = outcomes[outcomes["status"] == "resolved"][["market_id", "outcome", "resolved_at"]]
-    df = preds.merge(outcomes, on="market_id")
-    df = df[df["resolved_at"] > df["snapshot_ts"]]  # snapshot must predate resolution
-    df["label"] = df["outcome"].astype(int)
-    return df.reset_index(drop=True)
+    preds = pd.concat(
+        [pd.read_parquet(f).assign(frozen_at=freeze_time(f)) for f in files], ignore_index=True
+    )
+    preds["frozen_at"] = pd.to_datetime(preds["frozen_at"], utc=True)
+    path = repo_path(live["outcomes_path"])
+    cols = ["market_id", "outcome", "resolved_at", "status"]
+    outcomes = pd.read_parquet(path, columns=cols) if path.exists() else pd.DataFrame(columns=cols)
+    df = preds.merge(outcomes, on="market_id", how="left", validate="many_to_one")
+    df["status"] = df["status"].fillna("pending")
+    df["resolved_at"] = pd.to_datetime(df["resolved_at"], utc=True)
+    df["cohort"] = classify(df)
+    return df
 
 
-def write_version(f, cfg, version: str, df: pd.DataFrame) -> None:
+def write_version(f, cfg, version, predictions):
+    f.write(f"\n## Model {version}\n")
+    for cohort, group in predictions.groupby("cohort", sort=False):
+        counts = group.drop_duplicates("market_id")["status"].value_counts()
+        f.write(f"\n### {cohort}\n\n")
+        f.write(", ".join(f"{counts.get(k, 0):,} {k}" for k in ("resolved", "pending", "void")))
+        f.write(" unique markets.\n\n")
+        eligible = (group["status"] == "resolved") & (group["resolved_at"] > group["snapshot_ts"])
+        if cohort in ("Prospective", "Backfilled") and eligible.any():
+            scored = group.loc[eligible].assign(label=group.loc[eligible, "outcome"].astype(int))
+            write_scores(f, cfg, version, scored)
+
+
+def write_scores(f, cfg, version, df):
     y = df["label"].to_numpy(dtype=float)
     market = df["snapshot_price"].to_numpy(dtype=float)
     model = df["model_prob"].to_numpy(dtype=float)
     boot = bootstrap_diff(df, model, market, n_boot=cfg["eval"]["n_boot"])
-    table = pd.DataFrame([
-        {"model": "market", **score(market, y)},
-        {"model": f"gbm_residual ({version})", **score(model, y), **boot},
-    ])
-    f.write(f"\n## Model {version}\n\n")
+    table = pd.DataFrame(
+        [
+            {"model": "market", **score(market, y)},
+            {"model": f"gbm_residual ({version})", **score(model, y), **boot},
+        ]
+    )
     f.write(f"{len(df)} (market, snapshot) rows, {df['market_id'].nunique()} markets, ")
     f.write(f"{df['event_id'].nunique()} events, snapshots {df['snapshot_ts'].min():%Y-%m-%d}")
     f.write(f" to {df['snapshot_ts'].max():%Y-%m-%d}.\n\n")
@@ -67,10 +127,17 @@ def main() -> None:
     cfg = load_config(args.config)
     out = repo_path("results") / "live"
     out.mkdir(parents=True, exist_ok=True)
-    with open(out / "summary.md", "w") as f:
-        f.write("# Live forward test (test set 2)\n")
-        for version in versions(cfg):
-            write_version(f, cfg, version, load_scored(cfg, version))
+    report = StringIO()
+    report.write("# Live forward test (test set 2)\n\n")
+    report.write(
+        "Prospective predictions were committed on the UTC snapshot day. "
+        "Scoring requires a recorded close after the commit. Backfilled files were "
+        "committed on a later UTC day. Coverage counts distinct predicted markets "
+        "within each group. A market can appear in multiple groups.\n"
+    )
+    for version in versions(cfg):
+        write_version(report, cfg, version, load_predictions(cfg, version))
+    (out / "summary.md").write_text(report.getvalue().rstrip() + "\n")
     log.info("wrote %s", out / "summary.md")
 
 

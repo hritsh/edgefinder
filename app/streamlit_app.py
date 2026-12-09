@@ -36,7 +36,8 @@ outcomes = pd.read_parquet(OUTCOMES) if OUTCOMES.exists() else pd.DataFrame()
 c1, c2, c3, c4 = st.columns(4)
 c1.metric("Open markets scored (closing in 12h-8d)", f"{len(open_now):,}")
 c2.metric("Flagged", f"{(open_now['edge'].abs() > threshold).sum():,}")
-c3.metric("Live-test markets resolved", f"{len(outcomes):,}")
+resolved = outcomes.get("status", pd.Series(dtype=str)).eq("resolved").sum()
+c3.metric("Live-test markets resolved", f"{resolved:,}")
 c4.metric(f"Snapshot (model {VERSION})", files[-1].stem)
 
 view = open_now

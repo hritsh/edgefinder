@@ -42,30 +42,76 @@ def closed_market_row(m: dict[str, Any], threshold: float) -> dict[str, Any] | N
     return row
 
 
-def pull_markets(cfg: dict[str, Any]) -> pd.DataFrame:
+def pull_markets(cfg: dict[str, Any], closed_before: str | None = None) -> pd.DataFrame:
     hist = cfg["history"]
     client = PolymarketClient.from_config(cfg)
-    filters = {
-        "closed": "true",
-        "include_tag": "true",
-        "volume_num_min": hist["min_volume_usd"],
-        "end_date_min": hist["end_date_min"],
-        "end_date_max": datetime.now(UTC).isoformat(),
-    }
     threshold = cfg["live"]["resolved_payout_threshold"]
-    rows, seen = [], 0
-    for m in client.iter_markets(**filters):
-        seen += 1
-        row = closed_market_row(m, threshold)
-        if row is not None:
-            rows.append(row)
-        if seen % 5000 == 0:
-            log.info("listed %d closed markets, %d kept", seen, len(rows))
-    df = pd.DataFrame(rows)
-    lifetime = (df["closed_time"] - df["start_date"]).dt.total_seconds() / 86400
-    df = df[lifetime >= hist["min_lifetime_days"]].drop_duplicates("market_id")
-    log.info("listed %d closed markets; %d resolved binary pass filters", seen, len(df))
-    return df.reset_index(drop=True)
+
+    def fetch_window(start: pd.Timestamp, end: pd.Timestamp) -> pd.DataFrame:
+        filters = {
+            "closed": "true",
+            "include_tag": "true",
+            "volume_num_min": hist["min_volume_usd"],
+            "end_date_min": start.isoformat(),
+            "end_date_max": end.isoformat(),
+        }
+        rows, seen = [], 0
+        for market in client.iter_markets(**filters):
+            seen += 1
+            row = closed_market_row(market, threshold)
+            if row is not None:
+                rows.append(row)
+            if seen % 5000 == 0:
+                log.info("listed %d markets in window %s to %s", seen, start.date(), end.date())
+        df = pd.DataFrame(rows)
+        if df.empty:
+            log.info(
+                "%s to %s: %d listed, 0 resolved binary markets",
+                start.date(),
+                end.date(),
+                seen,
+            )
+            return df
+
+        df = df[(df["end_date"] >= start) & (df["end_date"] < end)]
+        if closed_before is not None:
+            df = df[df["closed_time"] < pd.Timestamp(closed_before)]
+        lifetime = (df["closed_time"] - df["start_date"]).dt.total_seconds() / 86400
+        df = df[lifetime >= hist["min_lifetime_days"]].drop_duplicates("market_id")
+        log.info(
+            "%s to %s: %d listed, %d resolved binary markets pass filters",
+            start.date(),
+            end.date(),
+            seen,
+            len(df),
+        )
+        return df.reset_index(drop=True)
+
+    if closed_before is None:
+        return fetch_window(
+            pd.Timestamp(hist["end_date_min"]),
+            pd.Timestamp(datetime.now(UTC)),
+        )
+
+    cutoff = pd.Timestamp(closed_before)
+    window_start = pd.Timestamp(hist["end_date_min"])
+    parts_dir = repo_path(hist["raw_dir"]) / f"markets_parts_before_{cutoff:%Y-%m-%d}"
+    parts_dir.mkdir(parents=True, exist_ok=True)
+    while window_start < cutoff:
+        window_end = min(window_start + pd.DateOffset(months=1), cutoff)
+        part = parts_dir / f"{window_start:%Y-%m}.parquet"
+        if part.exists():
+            log.info("using existing market metadata part %s", part.name)
+        else:
+            frame = fetch_window(window_start, window_end)
+            frame.to_parquet(part, index=False)
+        window_start = window_end
+
+    parts = sorted(parts_dir.glob("*.parquet"))
+    if not parts:
+        raise RuntimeError(f"No historical market metadata parts were written to {parts_dir}")
+    df = pd.concat((pd.read_parquet(part) for part in parts), ignore_index=True)
+    return df.drop_duplicates("market_id").reset_index(drop=True)
 
 
 def _done_ids(prices_dir: Path) -> set[str]:
@@ -108,6 +154,11 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("step", choices=["markets", "prices"])
     parser.add_argument("--config", default=None)
+    parser.add_argument(
+        "--closed-before",
+        default=None,
+        help="for markets, include only markets with scheduled and actual close before this time",
+    )
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     cfg = load_config(args.config)
@@ -115,7 +166,7 @@ def main() -> None:
     markets_path = raw_dir / "markets.parquet"
 
     if args.step == "markets":
-        df = pull_markets(cfg)
+        df = pull_markets(cfg, args.closed_before)
         raw_dir.mkdir(parents=True, exist_ok=True)
         df.to_parquet(markets_path, index=False)
         log.info("wrote %d markets to %s", len(df), markets_path)

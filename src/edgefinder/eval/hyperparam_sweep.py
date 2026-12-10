@@ -168,7 +168,7 @@ def run(cfg: dict[str, Any]) -> None:
     current_logreg = table.loc[current_logreg.index]
     top = table.sort_values(["brier", "model"], ascending=[True, True]).head(5)
 
-    out_dir = repo_path("results")
+    out_dir = repo_path("results") / "val"
     out_dir.mkdir(parents=True, exist_ok=True)
     csv_path = out_dir / "hyperparam_sweep.csv"
     table.to_csv(csv_path, index=False)

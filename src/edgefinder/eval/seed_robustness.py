@@ -112,7 +112,7 @@ def run(cfg: dict[str, Any]) -> pd.DataFrame:
         summary_rows.append(aggregate)
 
     output = pd.concat([results, pd.DataFrame(summary_rows)], ignore_index=True)
-    output_path = repo_path("results/seed_robustness.csv")
+    output_path = repo_path("results/val/seed_robustness.csv")
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output.to_csv(output_path, index=False)
 

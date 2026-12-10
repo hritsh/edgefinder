@@ -224,16 +224,16 @@ was selected by optimizing on outcomes, and the full grid is reported above.
 
 ## Generated files
 
-- `results/hyperparam_sweep.csv` — metrics and paired market comparisons for
+- `results/val/hyperparam_sweep.csv` — metrics and paired market comparisons for
   all 23 configurations.
-- `results/hyperparam_sweep_best.json` — best configuration and validation
+- `results/val/hyperparam_sweep_best.json` — best configuration and validation
   scores, saved separately without changing defaults.
-- `results/hyperparam_sweep_summary.txt` — compact report-ready summary.
-- `results/seed_robustness.csv` — five per-seed results and across-seed summary
+- `results/val/hyperparam_sweep_summary.txt` — compact report-ready summary.
+- `results/val/seed_robustness.csv` — five per-seed results and across-seed summary
   statistics.
-- `results/live_backtest.csv` — full prospective live return grid plus
+- `results/live/live_backtest.csv` — full prospective live return grid plus
   market-type and horizon breakdowns.
-- `results/live_backtest_summary.txt` — concise live-backtest cohort and
+- `results/live/live_backtest_summary.txt` — concise live-backtest cohort and
   profitability summary.
 - `src/edgefinder/eval/hyperparam_sweep.py` — reproducible sweep runner.
 - `src/edgefinder/eval/seed_robustness.py` — reproducible five-seed runner.

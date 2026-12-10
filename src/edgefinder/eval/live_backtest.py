@@ -3,14 +3,13 @@
 from __future__ import annotations
 
 import logging
-import subprocess
-from pathlib import Path
 from typing import Any
 
 import numpy as np
 import pandas as pd
 
 from edgefinder.config import load_config, repo_path
+from edgefinder.eval.live_eval import classify, freeze_time
 from edgefinder.features.question_type import market_type
 
 log = logging.getLogger(__name__)
@@ -18,51 +17,6 @@ EDGE_THRESHOLDS = (0.02, 0.05, 0.10, 0.15, 0.20)
 TRANSACTION_COSTS = (0.00, 0.01, 0.02, 0.03)
 HORIZON_BANDS = ("1d", "3d", "7d", "7d_plus")
 BOOTSTRAP_SEED = 441
-
-
-def _classify_cohort(frame: pd.DataFrame) -> pd.Series:
-    snapshot = frame["snapshot_ts"]
-    frozen = frame["frozen_at"]
-    cohort = pd.Series("Unverified", index=frame.index)
-    cohort.loc[frozen.dt.normalize() > snapshot.dt.normalize()] = "Backfilled"
-    same_day = (frozen >= snapshot) & (frozen.dt.normalize() == snapshot.dt.normalize())
-    cohort.loc[same_day] = "Prospective"
-    cohort.loc[same_day & (frozen >= frame["resolved_at"])] = "Saved after close"
-    return cohort
-
-
-def _frozen_at(path: Path) -> pd.Timestamp:
-    """Return the committed freeze time, or NaT if the file is not verifiably frozen."""
-    relative = path.relative_to(repo_path(".")).as_posix()
-    try:
-        shallow = subprocess.run(
-            ["git", "rev-parse", "--is-shallow-repository"],
-            cwd=repo_path("."),
-            capture_output=True,
-            text=True,
-            check=True,
-        ).stdout.strip()
-        if shallow != "false":
-            return pd.NaT
-        dirty = subprocess.run(
-            ["git", "status", "--porcelain", "--", relative],
-            cwd=repo_path("."),
-            capture_output=True,
-            text=True,
-            check=True,
-        ).stdout.strip()
-        if dirty:
-            return pd.NaT
-        stamp = subprocess.run(
-            ["git", "log", "-1", "--no-renames", "--format=%cI", "--", relative],
-            cwd=repo_path("."),
-            capture_output=True,
-            text=True,
-            check=True,
-        ).stdout.strip()
-    except (OSError, subprocess.CalledProcessError) as exc:
-        raise RuntimeError(f"Could not verify frozen prediction file {relative}") from exc
-    return pd.to_datetime(stamp, utc=True, errors="coerce") if stamp else pd.NaT
 
 
 def _load_predictions(cfg: dict[str, Any]) -> pd.DataFrame:
@@ -74,7 +28,7 @@ def _load_predictions(cfg: dict[str, Any]) -> pd.DataFrame:
 
     predictions = pd.concat(
         [
-            pd.read_parquet(path).assign(frozen_at=_frozen_at(path))
+            pd.read_parquet(path).assign(frozen_at=freeze_time(path))
             for path in files
         ],
         ignore_index=True,
@@ -176,7 +130,7 @@ def _load_prospective_resolved(cfg: dict[str, Any]) -> tuple[pd.DataFrame, dict[
         ),
     }
     joined = joined.loc[~before_snapshot].copy()
-    joined["cohort"] = _classify_cohort(joined)
+    joined["cohort"] = classify(joined)
     counts.update({
         "all_prediction_rows": len(predictions),
         "all_prediction_markets": predictions["market_id"].nunique(),
@@ -335,7 +289,7 @@ def run(cfg: dict[str, Any]) -> pd.DataFrame:
     results["resolved_before_snapshot_rows_excluded"] = counts[
         "resolved_before_snapshot_rows_excluded"
     ]
-    output_path = repo_path("results/live_backtest.csv")
+    output_path = repo_path("results/live/live_backtest.csv")
     output_path.parent.mkdir(parents=True, exist_ok=True)
     results.to_csv(output_path, index=False)
 
@@ -414,7 +368,7 @@ def run(cfg: dict[str, Any]) -> pd.DataFrame:
             )
         )
     )
-    summary_path = repo_path("results/live_backtest_summary.txt")
+    summary_path = repo_path("results/live/live_backtest_summary.txt")
     summary_path.write_text(summary + "\n")
     print(f"\n{summary}")
     log.info("wrote %s", output_path)

@@ -1,0 +1,3 @@
+# For Streamlit Community Cloud (it installs from this file). Local setup uses pyproject.toml.
+-e .
+streamlit>=1.38

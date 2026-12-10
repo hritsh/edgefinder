@@ -73,3 +73,26 @@ Backtest (model vs snapshot price):
 ### Saved after close
 
 1 resolved, 0 pending, 0 void unique markets.
+
+
+## Model v2-deploy
+
+### Backfilled
+
+1,161 resolved, 205 pending, 4 void unique markets.
+
+3201 (market, snapshot) rows, 1161 markets, 639 events, snapshots 2026-11-27 to 2026-12-09.
+
+| model                    |    n |   brier |   log_loss |     ece |   brier_diff |   ci_low |   ci_high |   p_value |   n_events |
+|:-------------------------|-----:|--------:|-----------:|--------:|-------------:|---------:|----------:|----------:|-----------:|
+| market                   | 3201 | 0.06264 |    0.2062  | 0.03574 |    nan       | nan      | nan       |   nan     |        nan |
+| gbm_residual (v2-deploy) | 3201 | 0.06349 |    0.20999 | 0.03862 |      0.00085 |  -0.0001 |   0.00179 |     0.098 |        639 |
+
+Backtest (model vs snapshot price):
+
+- |edge| > 0.05: 231 bets, ROI -0.128, hit rate 0.381
+- |edge| > 0.1: 33 bets, ROI -0.015, hit rate 0.545
+
+### Prospective
+
+0 resolved, 197 pending, 0 void unique markets.

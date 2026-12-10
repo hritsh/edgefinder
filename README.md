@@ -6,10 +6,33 @@ Edge Finder estimates the real probability that a binary prediction market (Poly
 Kalshi) resolves YES at fixed horizons before close (7d / 3d / 24h). It compares that estimate to the
 market price (the "edge") and ranks open markets by how mispriced they look.
 
-## Current results (validation and live, as of 2026-11-30)
+## Results (as of 2026-12-10)
 
-Test set 1 (events closing on or after 2026-09-26) has **not** been evaluated yet. It's held back
-for the final report.
+**Test set 1** (historical holdout: 94,294 rows, 10,336 events closing on or after 2026-09-26; run
+once with `run_experiments --final`, trained on train+val). The chosen model (v2) beats the market:
+
+| model | Brier | log loss | ECE | Brier diff vs market [95% CI] |
+|---|---|---|---|---|
+| market price | 0.1904 | 0.5523 | 0.030 | |
+| logistic recalibration | 0.1900 | 0.5509 | 0.025 | -0.0005 [-0.0005, -0.0004] |
+| residual GBM, price only | 0.1891 | 0.5486 | 0.016 | -0.0013 [-0.0016, -0.0010] |
+| residual GBM, + price path | 0.1884 | 0.5464 | 0.011 | -0.0020 [-0.0023, -0.0017] |
+| residual GBM, + activity | 0.1885 | 0.5463 | 0.011 | -0.0019 [-0.0023, -0.0016] |
+| **residual GBM, + market type (chosen, v2)** | **0.1878** | **0.5443** | **0.012** | **-0.0026 [-0.0032, -0.0021]** |
+| residual GBM, chosen + question text (4 PCA dims) | 0.1881 | 0.5453 | 0.014 | -0.0023 [-0.0028, -0.0019] |
+| residual MLP, chosen features | 0.1881 | 0.5452 | 0.010 | -0.0024 [-0.0029, -0.0018] |
+| residual MLP, chosen features + question text | 0.1906 | 0.5523 | 0.023 | +0.0002 [-0.0006, +0.0009] |
+
+All p-values for the GBM rows are 0.001 (event bootstrap, 1,000 resamples). The test set confirms
+the validation findings: market type helps (paired -0.0007 [-0.0011, -0.0003]) and question text
+hurts (GBM +0.0003 [+0.0001, +0.0005], MLP +0.0026). The simulated threshold strategy shows large
+positive ROI on historical bucket prices, but the live backtest below does not, so treat
+historical ROI as an upper bound (12h/3h bucket prices are not necessarily tradeable). Full tables:
+`results/test/`.
+
+**Robustness (validation only):** a 23-config grid (`eval/hyperparam_sweep.py`) found nothing
+better than our defaults (best gain 0.00004 Brier), and five seeds give -0.0020 to -0.0024 Brier vs
+market, all significant (`eval/seed_robustness.py`, `results/val/`).
 
 **Data:** 143,691 resolved binary Polymarket markets (2024-07 to 2026-11, lifetime volume >= $10k,
 lifetime >= 7 days) -> 392,040 point-in-time rows. 63% of markets are sports.
@@ -50,13 +73,18 @@ So the useful part of the wording is its template (the market-type feature). Bey
 embeddings mostly let the model memorize topics from older markets that don't carry over to newer
 ones. The live model stays v2, which uses no text.
 
-**Live forward test** (about 3,600 rows, 1,200 markets, snapshots 2026-11-10 to 2026-11-29): both
-model versions are currently **slightly worse** than the market (diff about +0.0032 Brier). See
-`results/live/summary.md`. About 75% of that gap comes from one template, soccer
+**Live forward test** (`results/live/summary.md`). Predictions are split by when they were
+committed (`eval/live_eval.py`): *prospective* ones were frozen on the snapshot day, *backfilled*
+ones later. For v2, prospective predictions (1,638 rows, 816 markets, snapshots 2026-11-30 to
+2026-12-09) are **slightly worse** than the market: +0.0026 [+0.0007, +0.0043]; backfilled ones
+are +0.0027. A betting backtest on the prospective rows (`eval/live_backtest.py`,
+`results/live/live_backtest.csv`) is not consistently profitable after costs. About 75% of the gap comes from one template, soccer
 "Exact Score: Any Other Score?" (a third of live rows, priced ~14%, resolved YES 0.3% of the time).
 Before 2026-09-26 that template barely exists in our data (81 markets in train+val), so no model
-trained before the test period can learn it. The plan is to refit on all data after the final
-test run (`train --deploy`) and score it only on snapshots taken after its training cutoff.
+trained before the test period can learn it. After the final test run we refit on all data
+(`train --deploy`, model `v2-deploy`, training cutoff 2026-11-26). It is scored only on snapshots
+taken after that cutoff; its predictions for 2026-11-27 to 2026-12-09 were made on 2026-12-10, so
+they count as backfilled.
 
 **Cross-platform test on Kalshi** (`results/kalshi/summary.md`): we scored the frozen v2 model,
 trained only on Polymarket, on 1,254 point-in-time rows from 575 resolved Kalshi markets (383

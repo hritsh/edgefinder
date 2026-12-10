@@ -1,5 +1,5 @@
 {
-  "version": "v2",
+  "version": "v2-deploy",
   "features": [
     "price",
     "logit_price",
@@ -16,5 +16,5 @@
     "market_type"
   ],
   "residual": true,
-  "train_cutoff": "2026-09-26T00:00:00Z"
+  "train_cutoff": "2026-11-26T09:51:48.732732+00:00"
 }

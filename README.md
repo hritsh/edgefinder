@@ -1,6 +1,7 @@
 # Edge Finder: Spotting Mispriced Prediction Markets
 
-CS 441 (Applied Machine Learning) final project, UIUC, Fall 2026.
+CS 441 (Applied Machine Learning) final project, UIUC, Fall 2026. Project page with results and
+today's predictions: https://hritsh.github.io/edgefinder/
 
 Edge Finder estimates the real probability that a binary prediction market (Polymarket, and possibly
 Kalshi) resolves YES at fixed horizons before close (7d / 3d / 24h). It compares that estimate to the

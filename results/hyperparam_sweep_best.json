@@ -1,0 +1,9 @@
+{
+  "model": "gbm_residual",
+  "num_leaves": 31,
+  "learning_rate": 0.03,
+  "min_child_samples": 100,
+  "seed": 441,
+  "validation_brier": 0.18705726241458454,
+  "validation_brier_vs_market": -0.00245677274106168
+}

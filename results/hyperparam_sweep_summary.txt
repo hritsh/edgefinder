@@ -1,0 +1,5 @@
+Hyperparameter sweep (validation only)
+Method: exhaustive fixed-seed grid on the pre-registered validation split. GBM early stopping used the latest 15% of training events; no event or row shuffling was used.
+Search space: GBM num_leaves={15,31,63} x learning_rate={0.01,0.03} x min_child_samples={100,200,400}; logistic C={0.01,0.1,1,10,100}. Fixed seed: 441. Market Brier: 0.189514.
+Best: gbm_residual num_leaves=31, learning_rate=0.03, min_child_samples=100
+Validation Brier: 0.187057; Brier vs market: -0.002457 (negative is better). Improvement vs that model's current default: +0.000043 Brier.

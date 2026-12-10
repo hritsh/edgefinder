@@ -15,3 +15,6 @@ data/cache/
 # Local planning notes, not committed
 CLAUDE.md
 data/processed/
+
+# Kalshi cross-platform test: raw downloads are regenerable; data/kalshi/dataset.parquet is committed.
+data/kalshi/raw/

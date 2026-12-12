@@ -162,7 +162,7 @@ def pipeline(out) -> None:
     ax.set_xlim(0, 10.5)
     ax.set_ylim(0, 2.4)
     ax.axis("off")
-    w, gap = 2.1, 0.5
+    w, gap = 2.2, 0.42
     for i, (head, body) in enumerate(steps):
         x = 0.2 + i * (w + gap)
         color = BETTER if i == 2 else "#f2f2f2"
@@ -170,7 +170,7 @@ def pipeline(out) -> None:
         ax.add_patch(matplotlib.patches.FancyBboxPatch(
             (x, 0.35), w, 1.7, boxstyle="round,pad=0.02,rounding_size=0.12", fc=color,
             ec="none"))
-        ax.text(x + w / 2, 1.6, head, ha="center", va="center", fontsize=11,
+        ax.text(x + w / 2, 1.6, head, ha="center", va="center", fontsize=10.5,
                 fontweight="bold", color=ink)
         ax.text(x + w / 2, 0.9, body, ha="center", va="center", fontsize=9, color=ink)
         if i < len(steps) - 1:
